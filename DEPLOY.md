@@ -1,84 +1,79 @@
-# Deploy to DigitalOcean via GitHub Actions
+# Deploy to Hostinger shared hosting via GitHub Actions
+
+The site runs on Hostinger **shared hosting** (no Docker in production) and
+is served at [pbtv.rickmanu.dev](https://pbtv.rickmanu.dev). WordPress core,
+plugins, and the database live on the server and are managed through
+wp-admin / hPanel; this repo only owns the **`pbtv` theme**.
 
 [.github/workflows/deploy.yml](.github/workflows/deploy.yml) builds the
-image, pushes it to GitHub Container Registry (ghcr.io), then SSHes into a
-DigitalOcean Droplet to pull and restart it — triggered on every push to
-`main` (i.e. after a PR is merged, never on the PR itself, so secrets are
-never exposed to unreviewed code).
+theme assets (Vite/Tailwind) and rsyncs the theme to the server over SSH —
+triggered on every push to `main` (i.e. after a PR is merged, never on the
+PR itself, so secrets are never exposed to unreviewed code).
+
+Docker ([DOCKER.md](DOCKER.md), [docker-compose.yml](docker-compose.yml))
+is for **local development only**.
 
 ## One-time setup
 
-### 1. Droplet: deploy directory + `.env`
+### 1. Dedicated deploy SSH key
 
-```bash
-ssh <user>@<droplet-ip>
-mkdir -p /opt/pbtv
-```
-
-Create `/opt/pbtv/.env` on the droplet with production values (same shape
-as [.env.example](.env.example) — copy it over and fill in real secrets).
-This file is never touched by CI; it only exists on the server.
-
-### 2. Droplet: dedicated deploy SSH key
-
-From your machine (not the droplet):
+From your machine:
 
 ```bash
 ssh-keygen -t ed25519 -C "github-actions-deploy" -f pbtv_deploy_key -N ""
-ssh-copy-id -i pbtv_deploy_key.pub <user>@<droplet-ip>
+ssh-copy-id -i pbtv_deploy_key.pub -p <ssh-port> <user>@<host>
 ```
 
-This adds the public key to `~/.ssh/authorized_keys` for `<user>` on the
-droplet. `<user>` needs permission to run `docker`/`docker compose`
-(member of the `docker` group).
+Test it:
 
-### 3. GitHub repo secrets
+```bash
+ssh -i pbtv_deploy_key -p <ssh-port> <user>@<host> 'echo ok && which rsync'
+```
 
-Repo → Settings → Secrets and variables → Actions → New repository secret:
+Both `ok` and a path to `rsync` must come back.
+
+### 2. GitHub repo secrets
+
+Repo → Settings → Secrets and variables → Actions → New repository secret.
+
+> This repo is public — host, user, port, and server paths are **all kept
+> in secrets**, never committed.
 
 | Secret | Value |
 | --- | --- |
-| `DO_HOST` | Droplet IP or hostname |
-| `DO_SSH_USER` | The SSH user from step 2 |
-| `DO_SSH_KEY` | Contents of `pbtv_deploy_key` (the **private** key) |
-| `DO_SSH_PORT` | SSH port, usually `22` |
+| `DEPLOY_HOST` | Server IP or hostname |
+| `DEPLOY_USER` | Hostinger SSH user |
+| `DEPLOY_PORT` | Hostinger SSH port |
+| `DEPLOY_SSH_KEY` | Contents of `pbtv_deploy_key` (the **private** key) |
+| `DEPLOY_PATH` | Absolute path of the WordPress root on the server (the directory containing `wp-content`) |
 
-`GITHUB_TOKEN` (used to push to ghcr.io) is automatic — no secret needed.
+Delete the old `DO_*` secrets — they belonged to the retired
+DigitalOcean setup and are no longer read by the workflow.
 
-### 4. First run and package visibility
+### 3. Server-side config
 
-Merge a PR into `main` (or push directly) to trigger the workflow once.
-This creates the ghcr.io package. By default it's **private**, which means
-the droplet's plain `docker compose pull` (no login) will fail. Go to:
+`PBTV_YOUTUBE_API_KEY` is **not** deployed by CI. Define it once in the
+server's `wp-config.php` (above the `/* That's all, stop editing! */`
+line):
 
-`https://github.com/Darciro?tab=packages` → the `painel-brasil-tv` package →
-Package settings → Change visibility → **Public**.
-
-The image only contains theme/plugin code, not secrets (those are injected
-at container start via `.env`), so making it public is safe. If you'd
-rather keep it private, add a `docker login ghcr.io` step with a
-classic PAT (`read:packages` scope) stored as another secret before the
-`pull` in the workflow's SSH script.
+```php
+define( 'PBTV_YOUTUBE_API_KEY', '<your-key>' );
+```
 
 ## How it works on every push to `main`
 
-1. `build-and-push` builds the image from the repo's [Dockerfile](Dockerfile)
-   and pushes it to `ghcr.io/darciro/painel-brasil-tv` tagged `latest` and
-   with the commit SHA.
-2. `deploy` copies [docker-compose.prod.yml](docker-compose.prod.yml) to
-   `/opt/pbtv` on the droplet, then over SSH pulls the SHA-tagged image and
-   runs `docker compose up -d`.
-
-`docker-compose.prod.yml` has no `build:` key — the droplet never builds,
-it only pulls what CI already built. `db` and `wp_uploads` persist across
-deploys via named volumes, same as in local dev.
+1. Checks that all `DEPLOY_*` secrets are set (fails fast with a clear
+   error if any is missing).
+2. Builds the theme assets: `npm ci && npm run build` in
+   `wp-content/themes/pbtv` (Vite outputs to `assets/dist/`).
+3. Rsyncs `wp-content/themes/pbtv/` to
+   `$DEPLOY_PATH/wp-content/themes/pbtv/` with `--delete`, excluding dev
+   files (`node_modules`, `src`, `scripts`, Vite/npm config). Only the
+   theme directory is touched — plugins, uploads, core, and the database
+   are never modified by CI.
 
 ## Rollback
 
-SSH into the droplet and point `WORDPRESS_IMAGE` at a previous commit SHA:
-
-```bash
-cd /opt/pbtv
-export WORDPRESS_IMAGE=ghcr.io/darciro/painel-brasil-tv:<previous-sha>
-docker compose -f docker-compose.prod.yml up -d
-```
+Re-deploy any previous commit: GitHub → Actions → Deploy → pick the run
+for the commit you want → **Re-run all jobs**. (Or `git revert` the bad
+commit and push to `main`.)
