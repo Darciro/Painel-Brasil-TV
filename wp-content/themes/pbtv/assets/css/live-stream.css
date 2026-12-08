@@ -1,0 +1,220 @@
+/**
+ * Floating live stream player (see inc/live-stream.php).
+ */
+
+.pbtv-live,
+.pbtv-live-launcher {
+	--pbtv-live-accent: var(--color-pbtv-red, #c12e26);
+	--pbtv-live-surface: #111;
+	--pbtv-live-text: #fff;
+	--pbtv-live-gap: 1rem;
+	--pbtv-live-radius: 0.75rem;
+	--pbtv-live-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+
+	position: fixed;
+	inset-inline-end: var(--pbtv-live-gap);
+	inset-block-end: var(--pbtv-live-gap);
+	z-index: 9990;
+	font-family: inherit;
+	color: var(--pbtv-live-text);
+}
+
+.pbtv-live {
+	display: flex;
+	flex-direction: column;
+	width: min(22rem, calc(100% - 2 * var(--pbtv-live-gap)));
+	overflow: hidden;
+	background: var(--pbtv-live-surface);
+	border-radius: var(--pbtv-live-radius);
+	box-shadow: var(--pbtv-live-shadow);
+	transition: width 0.2s ease;
+}
+
+.pbtv-live.is-expanded {
+	width: min(48rem, calc(100% - 2 * var(--pbtv-live-gap)));
+}
+
+.pbtv-live.is-closed {
+	display: none;
+}
+
+.pbtv-live.is-dragging {
+	transition: none;
+	user-select: none;
+}
+
+.pbtv-live__bar {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.375rem 0.375rem 0.375rem 0.5rem;
+}
+
+.pbtv-live__handle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	padding: 0.25rem;
+	font: inherit;
+	font-size: 0.8125rem;
+	color: inherit;
+	text-align: start;
+	background: none;
+	border: 0;
+	border-radius: 0.375rem;
+	cursor: default;
+}
+
+.pbtv-live.is-enhanced .pbtv-live__handle {
+	cursor: grab;
+	touch-action: none;
+}
+
+.pbtv-live.is-dragging .pbtv-live__handle {
+	cursor: grabbing;
+}
+
+.pbtv-live__title {
+	overflow: hidden;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.pbtv-live__badge {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.125rem 0.5rem;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: #fff;
+	background: var(--pbtv-live-accent);
+	border-radius: 999px;
+}
+
+.pbtv-live__badge::before {
+	content: "";
+	width: 0.4375rem;
+	height: 0.4375rem;
+	background: currentColor;
+	border-radius: 50%;
+	animation: pbtv-live-pulse 1.6s ease-in-out infinite;
+}
+
+/* Controls only work once the script has run. */
+.pbtv-live__actions {
+	display: none;
+	flex-shrink: 0;
+	gap: 0.125rem;
+}
+
+.pbtv-live.is-enhanced .pbtv-live__actions {
+	display: flex;
+}
+
+.pbtv-live__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	color: inherit;
+	background: none;
+	border: 0;
+	border-radius: 0.375rem;
+	opacity: 0.8;
+	cursor: pointer;
+}
+
+.pbtv-live__action:hover,
+.pbtv-live__action[aria-pressed="true"] {
+	background: rgb(255 255 255 / 0.12);
+	opacity: 1;
+}
+
+.pbtv-live__handle:focus-visible,
+.pbtv-live__action:focus-visible,
+.pbtv-live-launcher:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+.pbtv-live__frame {
+	aspect-ratio: 16 / 9;
+	background: #000;
+}
+
+.pbtv-live__frame iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.pbtv-live.is-dragging .pbtv-live__frame iframe {
+	pointer-events: none;
+}
+
+/* Minimized: only the bar stays visible, the stream keeps playing. */
+.pbtv-live.is-minimized {
+	width: min(16rem, calc(100% - 2 * var(--pbtv-live-gap)));
+}
+
+.pbtv-live.is-minimized .pbtv-live__frame {
+	height: 0;
+	aspect-ratio: auto;
+	overflow: hidden;
+}
+
+.pbtv-live.is-minimized [data-pbtv-live-action="expand"] {
+	display: none;
+}
+
+.pbtv-live-launcher {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.875rem 0.5rem 0.5rem;
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	background: var(--pbtv-live-surface);
+	border: 0;
+	border-radius: 999px;
+	box-shadow: var(--pbtv-live-shadow);
+	cursor: pointer;
+}
+
+.pbtv-live-launcher[hidden] {
+	display: none;
+}
+
+@keyframes pbtv-live-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pbtv-live {
+		transition: none;
+	}
+
+	.pbtv-live__badge::before {
+		animation: none;
+	}
+}
+
+@media print {
+	.pbtv-live,
+	.pbtv-live-launcher {
+		display: none;
+	}
+}
